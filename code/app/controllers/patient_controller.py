@@ -45,12 +45,14 @@ def triage_result_page(record_id):
         return render_template('errors/404.html'), 404
 
     match_confidence = None
+    red_flags = []
     if record.analysis_status == 'completed' and record.predicted_condition:
-        from app.services.ai_triage_service import AITriageService
         symptoms_list = record.symptoms_list.split(',') if record.symptoms_list else []
         match_confidence = AITriageService.get_match_confidence(symptoms_list, record.predicted_condition)
+        red_flags = AITriageService.find_red_flags(symptoms_list)
 
-    return render_template('patient/triage_result.html', record=record, match_confidence=match_confidence)
+    return render_template('patient/triage_result.html', record=record,
+                           match_confidence=match_confidence, red_flags=red_flags)
 
 
 @patient_bp.route('/patient/book-appointment/<int:record_id>')

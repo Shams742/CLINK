@@ -1,6 +1,6 @@
 # CLINK — Smart Outpatient Triage and Scheduling
 
-CLINK is a final-year project exploring how machine learning can support outpatient symptom triage and appointment scheduling. It provides patient, doctor, and administrator workflows. A Random Forest model classifies urgency and suggests a specialist based on submitted symptoms.
+CLINK is a final-year project exploring how machine learning can support outpatient symptom triage and appointment scheduling. It provides patient, doctor, and administrator workflows. A Random Forest model predicts a likely condition from the submitted symptoms and maps it to a specialist. Urgency is decided by explicit rules (red-flag symptoms and symptom severity), not by the model.
 
 > **Research prototype:** CLINK is for academic demonstration only. It is not a medical device, does not provide a diagnosis, and must not be used for real clinical decisions or real patient data.
 
@@ -92,19 +92,68 @@ Then open http://localhost:5000.
 
 ## Tests
 
-From the code directory, run:
+Install the test and evaluation tools (kept out of requirements.txt so the deployment stays small), then run from the code directory:
 
 ```bash
+pip install pytest matplotlib
 pytest tests/
+python evaluate.py
 ```
 
 ## Deployment
 
 The repository includes Vercel configuration. Set SECRET_KEY and DATABASE_URL in the hosting provider’s environment settings; never commit production values. Check the provider’s deployment settings before connecting or changing branches, since updates to the production branch may trigger a deployment.
 
+## How triage works
+
+1. **Condition prediction (ML).** The selected symptoms are encoded as a 131-symptom binary vector. A scikit-learn Random Forest (100 trees) predicts one of 41 conditions.
+2. **Specialist.** The predicted condition is mapped to a specialist with a fixed table (`SPECIALIST_MAP` in `code/app/services/ai_triage_service.py`).
+3. **Urgency (rules, not ML).** A case is **urgent** if:
+   - any **red-flag** symptom is reported: weakness of one body side, slurred speech, altered sensorium (confusion), coma, breathlessness, chest pain, blood in sputum, stomach bleeding, acute liver failure; or
+   - any symptom has a severity weight of 6 or more in `Symptom-severity.csv`.
+
+   Red flags were added because the dataset's severity weights rate some danger signs low (for example stroke signs are weight 4), so the weight rule alone marked possible strokes and breathing difficulty as non-urgent. The result page lists the red flags found and tells the patient to seek emergency care.
+
+## Model evaluation
+
+Run `python evaluate.py` from the `code` folder. It writes `code/reports/evaluation.json` and `code/reports/confusion_matrix.png`.
+
+### Why the earlier ~100% accuracy was wrong
+
+`dataset.csv` has 4,920 rows but only **304 unique rows**: each symptom combination is repeated many times. With a random 80/20 split, **all 984 test rows also appeared in the training set**, so the model was tested on examples it had already seen. The 5-fold cross-validation had the same problem. Those numbers measured memorisation, not performance on new patients.
+
+### Honest results
+
+The duplicates are removed first, then 5-fold stratified cross-validation is run on the 304 unique rows, so no test row is ever seen in training.
+
+| Model | Accuracy | Macro F1 | Specialist correct |
+|---|---|---|---|
+| Majority-class baseline | 3.3% | 0.2% | 13.8% |
+| Decision Tree (previous model) | 62.1% ± 3.7 | 54.7% ± 3.5 | 72.0% |
+| **Random Forest (current model)** | **100%** | **100%** | **100%** |
+
+Robustness when patients report only part of their symptoms (random symptoms hidden from each test case):
+
+| Model | 0% hidden | 25% hidden | 50% hidden |
+|---|---|---|---|
+| Decision Tree | 62.1% | 49.1% | 33.5% |
+| **Random Forest** | **100%** | **98.2%** | **84.9%** |
+
+The Random Forest was chosen because it is much more accurate and degrades far less when symptoms are missing. Its most common mistakes with half the symptoms hidden are between conditions that share symptoms (Hepatitis C/D/E, Dengue vs Malaria).
+
+![Confusion matrix](code/reports/confusion_matrix.png)
+
+### Limitation: the data is synthetic
+
+These numbers describe this dataset, not real patients. Each disease in the dataset has one fixed list of symptoms, and every row is that list with some symptoms removed. A simple "closest symptom list" rule with no machine learning labels all 304 unique rows correctly. Real patients report symptoms in free text, have several conditions at once, and present differently, so real-world accuracy would be much lower. A clinical validation on real, consented patient data would be needed before any claim about clinical performance.
+
 ## Dataset
 
-The model uses the symptom/disease dataset at code/app/ai/data2/dataset.csv. The original source and license are not identified in the project documentation. Verify the dataset’s source and redistribution terms before reusing or redistributing it.
+The model uses the Kaggle dataset **"Disease Symptom Prediction"** by Pranay Patil: <https://www.kaggle.com/datasets/itachi9604/disease-symptom-description-dataset>. The files in `code/app/ai/data2/` (`dataset.csv`, `Symptom-severity.csv`, `symptom_Description.csv`, `symptom_precaution.csv`) come from it. Check the dataset page for its licence before reusing or redistributing the data.
+
+## Medical disclaimer
+
+CLINK is a student research prototype. It does not diagnose, it has not been clinically validated, and it is not a medical device. Its predictions come from a small synthetic dataset and can be wrong. Do not use it to make decisions about anyone's health. Anyone with severe or sudden symptoms should contact emergency services.
 
 ## License and project paper
 

@@ -1,0 +1,141 @@
+{
+  "dataset": {
+    "rows": 4920,
+    "uniqueRows": 304,
+    "diseases": 41,
+    "symptoms": 131,
+    "conflictingSymptomSets": 0,
+    "rowsEqualToFullDiseaseProfile": 41,
+    "closestProfileRuleCorrect": 304
+  },
+  "originalMethod": {
+    "testRows": 984,
+    "testRowsAlsoInTrain": 984,
+    "leakagePercent": 100.0,
+    "decisionTreeAccuracy": 100.0
+  },
+  "cvFolds": 5,
+  "models": {
+    "Majority baseline": {
+      "accuracy": {
+        "mean": 3.3,
+        "std": 0.0
+      },
+      "macroF1": {
+        "mean": 0.2,
+        "std": 0.0
+      },
+      "top3": {
+        "mean": 7.6,
+        "std": 0.8
+      },
+      "specialistAccuracy": {
+        "mean": 13.8,
+        "std": 0.8
+      },
+      "robustness": {
+        "0%": 3.3,
+        "25%": 3.3,
+        "50%": 3.3
+      }
+    },
+    "Decision Tree": {
+      "accuracy": {
+        "mean": 62.1,
+        "std": 3.7
+      },
+      "macroF1": {
+        "mean": 54.7,
+        "std": 3.5
+      },
+      "top3": {
+        "mean": 64.8,
+        "std": 3.5
+      },
+      "specialistAccuracy": {
+        "mean": 72.0,
+        "std": 3.9
+      },
+      "robustness": {
+        "0%": 62.1,
+        "25%": 49.1,
+        "50%": 33.5
+      }
+    },
+    "Random Forest (app)": {
+      "accuracy": {
+        "mean": 100.0,
+        "std": 0.0
+      },
+      "macroF1": {
+        "mean": 100.0,
+        "std": 0.0
+      },
+      "top3": {
+        "mean": 100.0,
+        "std": 0.0
+      },
+      "specialistAccuracy": {
+        "mean": 100.0,
+        "std": 0.0
+      },
+      "robustness": {
+        "0%": 100.0,
+        "25%": 98.2,
+        "50%": 84.9
+      }
+    }
+  },
+  "appModelTopConfusionsHalfSymptomsHidden": [
+    {
+      "true": "Hepatitis D",
+      "predicted": "Hepatitis C",
+      "count": 12
+    },
+    {
+      "true": "Hepatitis E",
+      "predicted": "Hepatitis D",
+      "count": 11
+    },
+    {
+      "true": "Dengue",
+      "predicted": "Malaria",
+      "count": 11
+    },
+    {
+      "true": "Hepatitis D",
+      "predicted": "Chronic cholestasis",
+      "count": 9
+    },
+    {
+      "true": "Osteoarthristis",
+      "predicted": "Arthritis",
+      "count": 7
+    },
+    {
+      "true": "Hepatitis D",
+      "predicted": "Jaundice",
+      "count": 7
+    },
+    {
+      "true": "hepatitis A",
+      "predicted": "Hepatitis D",
+      "count": 6
+    },
+    {
+      "true": "Typhoid",
+      "predicted": "Gastroenteritis",
+      "count": 6
+    },
+    {
+      "true": "Chronic cholestasis",
+      "predicted": "Hepatitis C",
+      "count": 6
+    },
+    {
+      "true": "(vertigo) Paroymsal  Positional Vertigo",
+      "predicted": "Heart attack",
+      "count": 6
+    }
+  ]
+}
