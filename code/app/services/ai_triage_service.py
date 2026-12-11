@@ -1,17 +1,17 @@
 """
-CLINK — AI Triage Service
+CLINK â€” AI Triage Service
 Handles symptom analysis, urgency classification, and specialist recommendation.
-Uses scikit-learn Decision Tree classifier.
+Uses a scikit-learn Random Forest classifier (see evaluate.py for the comparison).
 """
 import os
 import joblib
 import numpy as np
 import pandas as pd
-from sklearn.tree import DecisionTreeClassifier
+from sklearn.ensemble import RandomForestClassifier
 from sklearn.preprocessing import LabelEncoder
 import re
 
-# Disease → specialist mapping
+# Disease â†’ specialist mapping
 SPECIALIST_MAP = {
     'Fungal infection': 'Dermatologist',
     'Allergy': 'Allergist',
@@ -49,15 +49,42 @@ SPECIALIST_MAP = {
     'Hypoglycemia': 'Endocrinologist',
     'Osteoarthristis': 'Rheumatologist',
     'Arthritis': 'Rheumatologist',
-    '(vertigo) Paroxymal  Positional Vertigo': 'ENT Specialist',
+    # Spelled exactly as in dataset.csv (including the typo) so the lookup matches.
+    '(vertigo) Paroymsal  Positional Vertigo': 'ENT Specialist',
     'Acne': 'Dermatologist',
     'Urinary tract infection': 'Urologist',
     'Psoriasis': 'Dermatologist',
     'Impetigo': 'Dermatologist',
 }
 
+# Red-flag symptoms always make a case URGENT, whatever the model predicts and
+# whatever the symptom's severity weight in Symptom-severity.csv. The weights
+# come from the dataset and some danger signs score low there (for example
+# weakness_of_one_body_side = 4, slurred_speech = 4, altered_sensorium = 2),
+# so a weight threshold alone would send possible strokes to a routine slot.
+RED_FLAGS = {
+    'weakness_of_one_body_side': 'Possible stroke: weakness on one side of the body',
+    'slurred_speech': 'Possible stroke: slurred speech',
+    'altered_sensorium': 'Confusion or reduced awareness',
+    'coma': 'Loss of consciousness',
+    'breathlessness': 'Difficulty breathing',
+    'chest_pain': 'Chest pain',
+    'blood_in_sputum': 'Coughing up blood',
+    'stomach_bleeding': 'Possible internal (stomach) bleeding',
+    'acute_liver_failure': 'Signs of acute liver failure',
+}
+
+def build_model():
+    """The classifier the app uses. evaluate.py tests this same setup."""
+    return RandomForestClassifier(n_estimators=100, random_state=42)
+
+
+# Severity weight at or above which a symptom makes the case urgent.
+SEVERITY_URGENT_THRESHOLD = 6
+
+
 class AITriageService:
-    """AI-based symptom analysis using Decision Tree classifier."""
+    """AI-based symptom analysis using a Random Forest classifier."""
 
     _model = None
     _label_encoder = None
@@ -74,10 +101,9 @@ class AITriageService:
     @classmethod
     def train_model(cls):
         """
-        Train the Decision Tree model on the symptom dataset and parse additional metadata.
+        Train the Random Forest model on the symptom dataset and parse additional metadata.
         """
-        from sklearn.model_selection import train_test_split
-        
+
         data2_dir = os.path.join(cls._model_dir, 'data2')
         dataset_path = os.path.join(data2_dir, 'dataset.csv')
         desc_path = os.path.join(data2_dir, 'symptom_Description.csv')
@@ -121,15 +147,14 @@ class AITriageService:
         le = LabelEncoder()
         y_encoded = le.fit_transform(y)
 
-        X_train, X_test, y_train, y_test = train_test_split(X, y_encoded, test_size=0.2, random_state=42)
-
-        model = DecisionTreeClassifier(random_state=42)
-        model.fit(X_train, y_train)
-        
-        accuracy = model.score(X_test, y_test)
+        # Train on all rows. Accuracy is NOT measured here: the dataset is full
+        # of duplicate rows, so a random split here would test on rows the
+        # model has already seen. Run evaluate.py for honest numbers.
+        model = build_model()
+        model.fit(X, y_encoded)
 
         os.makedirs(cls._model_dir, exist_ok=True)
-        joblib.dump(model, cls._get_model_path())
+        joblib.dump(model, cls._get_model_path(), compress=3)
         joblib.dump(le, cls._get_encoder_path())
         joblib.dump(symptom_cols, os.path.join(cls._model_dir, 'feature_names.pkl'))
 
@@ -182,222 +207,9 @@ class AITriageService:
 
         cls._model = model
         cls._label_encoder = le
-        print(f"[AI] Model trained. Classes: {len(le.classes_)}, Features: {len(symptom_cols)}, Validation Accuracy: {accuracy:.4f}")
+        print(f"[AI] Model trained. Classes: {len(le.classes_)}, Features: {len(symptom_cols)}. "
+              f"Run evaluate.py for accuracy.")
         return model, le
-
-    @classmethod
-    def evaluate_model(cls):
-        """
-        Measure model accuracy on demand, from scratch, every call.
-
-        Reports two figures:
-        - Held-out 20% test split accuracy/precision/recall/F1 (same split
-          method used to produce the persisted model.pkl).
-        - Stratified 5-fold cross-validation accuracy (mean +/- std) — the
-          model is retrained and tested 5 times on different splits, so no
-          single "lucky" split can inflate the score. This is the number
-          that should be quoted as "the" accuracy.
-
-        Does not touch or overwrite the persisted model.pkl.
-        """
-        from sklearn.model_selection import train_test_split, StratifiedKFold, cross_val_score
-        from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score
-
-        data2_dir = os.path.join(cls._model_dir, 'data2')
-        dataset_path = os.path.join(data2_dir, 'dataset.csv')
-        if not os.path.exists(dataset_path):
-            return None
-
-        df = pd.read_csv(dataset_path)
-
-        symptoms_set = set()
-        for col in df.columns[1:]:
-            for val in df[col].dropna().unique():
-                val_str = str(val).strip()
-                if val_str and val_str.lower() != 'nan':
-                    symptoms_set.add(re.sub(r'\s+', '_', val_str.lower()))
-        symptom_cols = sorted(symptoms_set)
-
-        encoded_data = []
-        for _, row in df.iterrows():
-            row_symptoms = []
-            for val in row[1:].dropna():
-                val_str = str(val).strip()
-                if val_str and val_str.lower() != 'nan':
-                    row_symptoms.append(re.sub(r'\s+', '_', val_str.lower()))
-            encoded_row = {s: 1 if s in row_symptoms else 0 for s in symptom_cols}
-            encoded_row['prognosis'] = str(row['Disease']).strip()
-            encoded_data.append(encoded_row)
-
-        processed_df = pd.DataFrame(encoded_data)
-        X = processed_df[symptom_cols].values
-        y_raw = processed_df['prognosis'].values
-
-        le = LabelEncoder()
-        y = le.fit_transform(y_raw)
-
-        # 1. Held-out 20% test split
-        X_train, X_test, y_train, y_test = train_test_split(
-            X, y, test_size=0.2, random_state=42, stratify=y
-        )
-        holdout_model = DecisionTreeClassifier(random_state=42)
-        holdout_model.fit(X_train, y_train)
-        y_pred = holdout_model.predict(X_test)
-
-        holdout_accuracy = accuracy_score(y_test, y_pred)
-        precision = precision_score(y_test, y_pred, average='weighted', zero_division=0)
-        recall = recall_score(y_test, y_pred, average='weighted', zero_division=0)
-        f1 = f1_score(y_test, y_pred, average='weighted', zero_division=0)
-
-        # 2. Stratified 5-fold cross-validation (the defensible headline number)
-        cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
-        cv_scores = cross_val_score(
-            DecisionTreeClassifier(random_state=42), X, y, cv=cv, scoring='accuracy'
-        )
-
-        return {
-            'holdoutAccuracy': round(holdout_accuracy * 100, 2),
-            'precision': round(precision * 100, 2),
-            'recall': round(recall * 100, 2),
-            'f1Score': round(f1 * 100, 2),
-            'cvMean': round(cv_scores.mean() * 100, 2),
-            'cvStd': round(cv_scores.std() * 100, 2),
-            'cvFolds': [round(s * 100, 2) for s in cv_scores.tolist()],
-            'sampleCount': len(df),
-            'classCount': len(le.classes_),
-            'featureCount': len(symptom_cols),
-        }
-
-    @classmethod
-    def evaluate_robustness(cls, drop_levels=(0, 1, 2), trials_per_level=3, add_noise_symptom=True, random_state=42):
-        """
-        Measure how prediction and urgency accuracy degrade under
-        incomplete/noisy symptom input — simulating real-world patients who
-        under-report or misreport symptoms, rather than the clean, complete
-        symptom sets used in evaluate_model().
-
-        For each corruption level (number of true symptoms randomly dropped,
-        with one unrelated symptom optionally injected), the held-out test
-        set is re-predicted `trials_per_level` times with different random
-        corruptions each time, and two accuracies are measured against the
-        ORIGINAL (uncorrupted) ground truth:
-          - diseaseAccuracy: does the model still predict the correct condition
-          - urgencyAccuracy: does the severity-based urgency heuristic still
-            match the urgency computed from the full, true symptom set
-
-        Does not touch or overwrite the persisted model.pkl.
-        """
-        import random as _random
-        from sklearn.model_selection import train_test_split
-        from sklearn.metrics import accuracy_score
-
-        data2_dir = os.path.join(cls._model_dir, 'data2')
-        dataset_path = os.path.join(data2_dir, 'dataset.csv')
-        sev_path = os.path.join(data2_dir, 'Symptom-severity.csv')
-        if not os.path.exists(dataset_path):
-            return None
-
-        df = pd.read_csv(dataset_path)
-
-        symptoms_set = set()
-        row_symptom_lists = []
-        diseases = []
-        for _, row in df.iterrows():
-            row_symptoms = []
-            for val in row[1:].dropna():
-                val_str = str(val).strip()
-                if val_str and val_str.lower() != 'nan':
-                    clean = re.sub(r'\s+', '_', val_str.lower())
-                    row_symptoms.append(clean)
-                    symptoms_set.add(clean)
-            row_symptom_lists.append(row_symptoms)
-            diseases.append(str(row['Disease']).strip())
-
-        symptom_cols = sorted(symptoms_set)
-        col_index = {s: i for i, s in enumerate(symptom_cols)}
-
-        severities = {}
-        if os.path.exists(sev_path):
-            sev_df = pd.read_csv(sev_path)
-            for _, srow in sev_df.iterrows():
-                symp = re.sub(r'\s+', '_', str(srow['Symptom']).strip().lower())
-                try:
-                    severities[symp] = int(srow['weight'])
-                except ValueError:
-                    pass
-
-        def to_vector(symptom_list):
-            vec = np.zeros(len(symptom_cols))
-            for s in symptom_list:
-                if s in col_index:
-                    vec[col_index[s]] = 1
-            return vec
-
-        def urgency_of(symptom_list):
-            max_sev = max((severities.get(s, 0) for s in symptom_list), default=0)
-            return 'urgent' if max_sev >= 6 else 'non-urgent'
-
-        X_full = np.array([to_vector(s) for s in row_symptom_lists])
-        le = LabelEncoder()
-        y_full = le.fit_transform(diseases)
-
-        indices = np.arange(len(df))
-        idx_train, idx_test = train_test_split(
-            indices, test_size=0.2, random_state=random_state, stratify=y_full
-        )
-
-        model = DecisionTreeClassifier(random_state=random_state)
-        model.fit(X_full[idx_train], y_full[idx_train])
-
-        rng = _random.Random(random_state)
-
-        levels_result = []
-        for drop_n in drop_levels:
-            disease_accs = []
-            urgency_accs = []
-            for _trial in range(trials_per_level):
-                true_diseases, pred_diseases = [], []
-                true_urgencies, pred_urgencies = [], []
-
-                for i in idx_test:
-                    original = list(row_symptom_lists[i])
-                    true_urgency = urgency_of(original)
-
-                    corrupted = list(original)
-                    n_to_drop = min(drop_n, max(0, len(corrupted) - 1))
-                    for _ in range(n_to_drop):
-                        if corrupted:
-                            corrupted.pop(rng.randrange(len(corrupted)))
-
-                    if add_noise_symptom and drop_n > 0:
-                        candidates = [s for s in symptom_cols if s not in original]
-                        if candidates:
-                            corrupted.append(rng.choice(candidates))
-
-                    vec = to_vector(corrupted)
-                    pred_idx = model.predict([vec])[0]
-                    pred_disease = le.inverse_transform([pred_idx])[0]
-                    pred_urgency = urgency_of(corrupted)
-
-                    true_diseases.append(diseases[i])
-                    pred_diseases.append(pred_disease)
-                    true_urgencies.append(true_urgency)
-                    pred_urgencies.append(pred_urgency)
-
-                disease_accs.append(accuracy_score(true_diseases, pred_diseases))
-                urgency_accs.append(accuracy_score(true_urgencies, pred_urgencies))
-
-            levels_result.append({
-                'symptomsDropped': drop_n,
-                'diseaseAccuracy': round(float(np.mean(disease_accs)) * 100, 2),
-                'urgencyAccuracy': round(float(np.mean(urgency_accs)) * 100, 2),
-            })
-
-        return {
-            'testSetSize': len(idx_test),
-            'trialsPerLevel': trials_per_level,
-            'levels': levels_result,
-        }
 
     @classmethod
     def load_model(cls):
@@ -458,8 +270,11 @@ class AITriageService:
         prediction = cls._model.predict([features])[0]
         disease = cls._label_encoder.inverse_transform([prediction])[0]
 
-        # Calculate urgency based on max severity weight (e.g. >= 6 is urgent)
-        urgency = 'urgent' if max_severity >= 6 else 'non-urgent'
+        # Urgency is rule-based, not predicted by the model: any red-flag
+        # symptom, or any symptom with a high severity weight, makes it urgent.
+        red_flags = cls.find_red_flags(symptoms_list)
+        urgent = bool(red_flags) or max_severity >= SEVERITY_URGENT_THRESHOLD
+        urgency = 'urgent' if urgent else 'non-urgent'
         
         # Fallback to general practitioner if no specialist maps
         specialist = SPECIALIST_MAP.get(disease, 'General Practitioner')
@@ -474,7 +289,18 @@ class AITriageService:
             'description': desc,
             'precautions': precs,
             'matchConfidence': match_confidence,
+            'redFlags': red_flags,
         }
+
+    @staticmethod
+    def find_red_flags(symptoms_list):
+        """Return the red-flag reasons found in a list of symptom names."""
+        found = []
+        for symptom in symptoms_list:
+            reason = RED_FLAGS.get(re.sub(r'\s+', '_', symptom.strip().lower()))
+            if reason and reason not in found:
+                found.append(reason)
+        return found
 
     @classmethod
     def get_match_confidence(cls, symptoms_list, predicted_condition):
@@ -483,10 +309,9 @@ class AITriageService:
         known/typical symptoms (from the training data) did the patient
         actually report?
 
-        This is deliberately NOT sklearn's predict_proba() — that always
-        reports ~100% here because the tree perfectly memorizes this clean,
-        fully-separable dataset (see evaluate_model()), so it's not an
-        honest per-case signal. This instead picks the closest-matching known
+        This is deliberately NOT sklearn's predict_proba(): the training data
+        is synthetic and easy to separate (see evaluate.py), so model
+        probabilities are overconfident and not an honest per-case signal. This instead picks the closest-matching known
         symptom presentation for the predicted condition and reports the
         overlap, so a sparse or unusual symptom report visibly scores lower.
         """

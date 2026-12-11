@@ -23,6 +23,16 @@
                 Based on your symptoms, the AI has classified your case and recommended a specialist.
             </p>
 
+            {% if red_flags %}
+            <div style="border:1px solid var(--urgent);border-radius:8px;padding:0.75rem 1rem;margin:1rem 0;text-align:left;">
+                <strong style="color:var(--urgent);">Warning signs reported:</strong>
+                <ul style="margin:0.4rem 0 0.4rem 1.2rem;">
+                    {% for flag in red_flags %}<li>{{ flag }}</li>{% endfor %}
+                </ul>
+                <span style="font-size:0.9rem;">If these symptoms are sudden or severe, call emergency services or go to the nearest emergency department now. Do not wait for an appointment.</span>
+            </div>
+            {% endif %}
+
             <!-- Info Grid -->
             <div class="triage-info-grid">
                 <div class="triage-info-item">
