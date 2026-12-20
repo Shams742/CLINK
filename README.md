@@ -163,7 +163,7 @@ These numbers describe this dataset, not real patients. Each disease in the data
 
 ## Dataset
 
-The model uses the Kaggle dataset **"Disease Symptom Prediction"** by Pranay Patil: <https://www.kaggle.com/datasets/itachi9604/disease-symptom-description-dataset>. The files in `code/app/ai/data2/` (`dataset.csv`, `Symptom-severity.csv`, `symptom_Description.csv`, `symptom_precaution.csv`) come from it. Check the dataset page for its licence before reusing or redistributing the data.
+The model uses the Kaggle dataset **"Disease Symptom Prediction"** by Pranay Patil: <https://www.kaggle.com/datasets/itachi9604/disease-symptom-description-dataset>. The files in `code/app/ai/data2/` (`dataset.csv`, `Symptom-severity.csv`, `symptom_Description.csv`, `symptom_precaution.csv`) come from it. The dataset is licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The copies in this repository are unchanged and are shared under the same licence; if you reuse them, credit the original author and keep the same licence.
 
 ## Medical disclaimer
 
