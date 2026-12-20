@@ -13,6 +13,20 @@ CLINK is a final-year project exploring how machine learning can support outpati
 - Admin tools for user and schedule management
 - Role-based access for patients, doctors, and administrators
 
+## Screenshots
+
+Taken from a local run with the sample data from `seed_data.py` (no real patients).
+
+**Triage result with red flags.** Stroke signs are forced to URGENT and the patient is told to seek emergency care:
+
+<img src="docs/screenshots/2_triage_result_red_flag.png" alt="Triage result showing an urgent case with stroke warning signs" width="720">
+
+| Symptom submission | Appointment booking |
+|---|---|
+| <img src="docs/screenshots/1_submit_symptoms.png" alt="Symptom submission form" width="420"> | <img src="docs/screenshots/3_book_appointment.png" alt="Appointment booking with available time slots" width="420"> |
+| **Doctor dashboard** (urgent cases first) | **Admin dashboard** |
+| <img src="docs/screenshots/4_doctor_dashboard.png" alt="Doctor dashboard with assigned urgent cases" width="420"> | <img src="docs/screenshots/5_admin_dashboard.png" alt="Admin dashboard with patients and doctors" width="420"> |
+
 ## Technology
 
 - Python 3.11+, Flask, SQLAlchemy, Flask-Login
